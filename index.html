@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>タートルグラフィクス LOGOスタイル スピログラフ描画</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #111827; }
+  canvas { background: #fff; display: block; border-radius: 4px; cursor: crosshair; }
+  input[type=range] { accent-color: #818cf8; }
+  #cmdInput { font-family: monospace; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 gap-4">
+  <h1 class="text-2xl font-bold text-indigo-300">タートルグラフィクス — LOGO スピログラフ</h1>
+
+  <div class="flex gap-4 flex-wrap justify-center">
+    <canvas id="canvas" width="500" height="500"></canvas>
+
+    <div class="flex flex-col gap-3 w-full max-w-xs">
+      <!-- 距離/角度 -->
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="distInput" class="text-indigo-300 text-xs block">距離 (px)</label>
+          <input type="number" id="distInput" value="50" min="1" max="500"
+            class="w-full bg-gray-800 text-white rounded px-2 py-1 text-sm border border-gray-600">
+        </div>
+        <div>
+          <label for="angleInput" class="text-indigo-300 text-xs block">角度 (°)</label>
+          <input type="number" id="angleInput" value="90" min="1" max="360"
+            class="w-full bg-gray-800 text-white rounded px-2 py-1 text-sm border border-gray-600">
+        </div>
+      </div>
+
+      <!-- 移動ボタン -->
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="cmd('F')" class="bg-indigo-600 hover:bg-indigo-500 text-white rounded py-2 font-bold" aria-label="前進">▲ 前進 (F)</button>
+        <button onclick="cmd('B')" class="bg-gray-700 hover:bg-gray-600 text-white rounded py-2 font-bold" aria-label="後退">▼ 後退 (B)</button>
+        <button onclick="cmd('L')" class="bg-blue-700 hover:bg-blue-600 text-white rounded py-2 font-bold" aria-label="左折">◀ 左折 (L)</button>
+        <button onclick="cmd('R')" class="bg-blue-700 hover:bg-blue-600 text-white rounded py-2 font-bold" aria-label="右折">右折 (R) ▶</button>
+      </div>
+
+      <!-- ペン状態 -->
+      <div class="flex gap-2">
+        <button onclick="cmd('PU')" class="flex-1 bg-yellow-700 hover:bg-yellow-600 text-white rounded py-1 text-sm" aria-label="ペンアップ">ペン UP</button>
+        <button onclick="cmd('PD')" class="flex-1 bg-green-700 hover:bg-green-600 text-white rounded py-1 text-sm" aria-label="ペンダウン">ペン DOWN</button>
+        <button onclick="cmd('HOME')" class="flex-1 bg-purple-700 hover:bg-purple-600 text-white rounded py-1 text-sm" aria-label="ホームへ">HOME</button>
+      </div>
+
+      <!-- 色・線幅 -->
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="colorInput" class="text-indigo-300 text-xs block">線の色</label>
+          <input type="color" id="colorInput" value="#6366f1" class="w-full h-9 rounded cursor-pointer">
+        </div>
+        <div>
+          <label for="lineWidthSlider" class="text-indigo-300 text-xs block">線幅: <span id="lwVal">2</span>px</label>
+          <input type="range" id="lineWidthSlider" min="1" max="10" value="2" class="w-full mt-1">
+        </div>
+      </div>
+
+      <!-- スピログラフプリセット -->
+      <div>
+        <div class="text-indigo-300 text-xs mb-1">スピログラフ プリセット</div>
+        <div class="grid grid-cols-2 gap-1">
+          <button onclick="runPreset('star5')"  class="bg-pink-800 hover:bg-pink-700 text-white rounded py-1 text-xs">★ 星（5角）</button>
+          <button onclick="runPreset('star8')"  class="bg-pink-800 hover:bg-pink-700 text-white rounded py-1 text-xs">★ 星（8角）</button>
+          <button onclick="runPreset('spiral')" class="bg-teal-800 hover:bg-teal-700 text-white rounded py-1 text-xs">渦巻き</button>
+          <button onclick="runPreset('rose')"   class="bg-rose-800 hover:bg-rose-700 text-white rounded py-1 text-xs">ローズ曲線</button>
+          <button onclick="runPreset('web')"    class="bg-violet-800 hover:bg-violet-700 text-white rounded py-1 text-xs">クモの巣</button>
+          <button onclick="runPreset('fern')"   class="bg-green-800 hover:bg-green-700 text-white rounded py-1 text-xs">レンブラント星</button>
+        </div>
+      </div>
+
+      <!-- LOGOコマンド一括入力 -->
+      <div>
+        <label for="cmdInput" class="text-indigo-300 text-xs block">LOGOコマンド（例: F 50 R 90 F 50）</label>
+        <div class="flex gap-1 mt-1">
+          <input type="text" id="cmdInput" placeholder="F 100 R 120 F 100 R 120 F 100"
+            class="flex-1 bg-gray-800 text-white rounded px-2 py-1 text-xs border border-gray-600">
+          <button onclick="runCmdString()" class="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 text-xs" aria-label="実行">実行</button>
+        </div>
+        <div id="cmdError" class="text-red-400 text-xs mt-1 hidden"></div>
+      </div>
+
+      <!-- アクション -->
+      <div class="flex gap-2">
+        <button onclick="undoLast()" class="flex-1 bg-gray-700 hover:bg-gray-600 text-white rounded py-1 text-sm" aria-label="元に戻す">↩ Undo</button>
+        <button onclick="clearCanvas()" class="flex-1 bg-red-800 hover:bg-red-700 text-white rounded py-1 text-sm" aria-label="クリア">✕ クリア</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+function escapeHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+// Turtle state
+let turtle = { x: W/2, y: H/2, angle: -90, penDown: true, color: '#6366f1', lineWidth: 2 };
+let history = []; // snapshots for undo
+
+function snapshot() {
+  return {
+    imageData: ctx.getImageData(0, 0, W, H),
+    turtle: {...turtle}
+  };
+}
+function pushHistory() {
+  history.push(snapshot());
+  if (history.length > 100) history.shift();
+}
+
+function drawTurtle() {
+  // small triangle indicator
+  const r = 8;
+  const a = turtle.angle * Math.PI / 180;
+  ctx.save();
+  ctx.translate(turtle.x, turtle.y);
+  ctx.rotate(a + Math.PI/2);
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.lineTo(-r*0.6, r*0.6);
+  ctx.lineTo(r*0.6, r*0.6);
+  ctx.closePath();
+  ctx.fillStyle = turtle.penDown ? '#22c55e' : '#facc15';
+  ctx.fill();
+  ctx.restore();
+}
+
+function redraw() {
+  if (history.length > 0) {
+    ctx.putImageData(history[history.length-1].imageData, 0, 0);
+  } else {
+    ctx.clearRect(0, 0, W, H);
+  }
+  drawTurtle();
+}
+
+function forward(dist) {
+  const a = turtle.angle * Math.PI / 180;
+  const nx = turtle.x + Math.cos(a) * dist;
+  const ny = turtle.y + Math.sin(a) * dist;
+  if (turtle.penDown) {
+    ctx.beginPath();
+    ctx.moveTo(turtle.x, turtle.y);
+    ctx.lineTo(nx, ny);
+    ctx.strokeStyle = turtle.color;
+    ctx.lineWidth = turtle.lineWidth;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+  turtle.x = nx;
+  turtle.y = ny;
+}
+
+function cmd(c) {
+  pushHistory();
+  // clear turtle from canvas before moving
+  const dist = parseFloat(document.getElementById('distInput').value) || 50;
+  const angle = parseFloat(document.getElementById('angleInput').value) || 90;
+  turtle.color = document.getElementById('colorInput').value;
+  turtle.lineWidth = parseInt(document.getElementById('lineWidthSlider').value);
+
+  if (c === 'F') forward(dist);
+  else if (c === 'B') forward(-dist);
+  else if (c === 'L') turtle.angle -= angle;
+  else if (c === 'R') turtle.angle += angle;
+  else if (c === 'PU') turtle.penDown = false;
+  else if (c === 'PD') turtle.penDown = true;
+  else if (c === 'HOME') { turtle.x = W/2; turtle.y = H/2; turtle.angle = -90; }
+
+  drawTurtle();
+}
+
+document.getElementById('lineWidthSlider').addEventListener('input', e => {
+  document.getElementById('lwVal').textContent = e.target.value;
+  turtle.lineWidth = parseInt(e.target.value);
+});
+document.getElementById('colorInput').addEventListener('input', e => {
+  turtle.color = e.target.value;
+});
+
+function undoLast() {
+  if (history.length === 0) return;
+  const prev = history.pop();
+  ctx.putImageData(prev.imageData, 0, 0);
+  turtle = {...prev.turtle};
+  drawTurtle();
+}
+
+function clearCanvas() {
+  pushHistory();
+  ctx.clearRect(0, 0, W, H);
+  turtle = { x: W/2, y: H/2, angle: -90, penDown: true, color: turtle.color, lineWidth: turtle.lineWidth };
+  drawTurtle();
+}
+
+// LOGO command parser (no eval)
+function parseLogo(str) {
+  const tokens = str.trim().toUpperCase().split(/\s+/);
+  const cmds = [];
+  let i = 0;
+  while (i < tokens.length) {
+    const tok = tokens[i];
+    if (['F','B','L','R','FD','BK','LT','RT','FORWARD','BACK','LEFT','RIGHT'].includes(tok)) {
+      const arg = parseFloat(tokens[i+1]);
+      if (isNaN(arg)) return null;
+      const map = { FD:'F', FORWARD:'F', BK:'B', BACK:'B', LT:'L', LEFT:'L', RT:'R', RIGHT:'R' };
+      cmds.push({ type: map[tok] || tok, val: arg });
+      i += 2;
+    } else if (['PU','PD','PENUP','PENDOWN','HOME','CS'].includes(tok)) {
+      const map = { PENUP:'PU', PENDOWN:'PD', CS:'HOME' };
+      cmds.push({ type: map[tok] || tok, val: 0 });
+      i += 1;
+    } else {
+      return null; // unknown token
+    }
+  }
+  return cmds;
+}
+
+function runCmdString() {
+  const str = document.getElementById('cmdInput').value;
+  const errEl = document.getElementById('cmdError');
+  const cmds = parseLogo(str);
+  if (!cmds) {
+    errEl.textContent = '構文エラー: F/B/L/R 距離/角度 形式で入力してください';
+    errEl.classList.remove('hidden');
+    return;
+  }
+  errEl.classList.add('hidden');
+  pushHistory();
+  turtle.color = document.getElementById('colorInput').value;
+  turtle.lineWidth = parseInt(document.getElementById('lineWidthSlider').value);
+  for (const c of cmds) {
+    if (c.type === 'F') forward(c.val);
+    else if (c.type === 'B') forward(-c.val);
+    else if (c.type === 'L') turtle.angle -= c.val;
+    else if (c.type === 'R') turtle.angle += c.val;
+    else if (c.type === 'PU') turtle.penDown = false;
+    else if (c.type === 'PD') turtle.penDown = true;
+    else if (c.type === 'HOME') { turtle.x = W/2; turtle.y = H/2; turtle.angle = -90; }
+  }
+  drawTurtle();
+}
+
+function runPreset(name) {
+  pushHistory();
+  ctx.clearRect(0, 0, W, H);
+  turtle = { x: W/2, y: H/2, angle: -90, penDown: true, color: turtle.color, lineWidth: turtle.lineWidth };
+
+  const steps = {
+    star5: () => {
+      for (let i = 0; i < 5; i++) { forward(160); turtle.angle += 144; }
+    },
+    star8: () => {
+      for (let i = 0; i < 8; i++) { forward(140); turtle.angle += 135; }
+    },
+    spiral: () => {
+      for (let i = 0; i < 80; i++) {
+        forward(5 + i * 1.5);
+        turtle.angle += 91;
+      }
+    },
+    rose: () => {
+      // pentagonal rose
+      for (let rep = 0; rep < 5; rep++) {
+        for (let i = 0; i < 5; i++) { forward(100); turtle.angle += 72; }
+        turtle.angle += 72;
+      }
+    },
+    web: () => {
+      const sides = 8;
+      for (let ring = 1; ring <= 6; ring++) {
+        turtle.penDown = false;
+        // move to ring start
+        for (let s = 0; s < sides; s++) {
+          turtle.penDown = true;
+          for (let i = 0; i < sides; i++) {
+            forward(ring * 14);
+            turtle.angle += 360/sides;
+          }
+          turtle.penDown = false;
+          turtle.angle += 360/sides;
+        }
+      }
+    },
+    fern: () => {
+      // rembrandt star: overlapping pentagons
+      for (let i = 0; i < 36; i++) {
+        for (let j = 0; j < 5; j++) { forward(90); turtle.angle += 72; }
+        turtle.angle += 10;
+      }
+    }
+  };
+  steps[name]();
+  drawTurtle();
+}
+
+// initial draw
+ctx.clearRect(0, 0, W, H);
+drawTurtle();
+</script>
+</body>
+</html>
